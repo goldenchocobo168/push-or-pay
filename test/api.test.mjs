@@ -183,4 +183,18 @@ console.log("guards");
 eq((await call("get", { id, t: "bad" })).status, 403, "bad token 403");
 eq((await call("get", { id: "deadbeef", t: ownerT })).status, 404, "missing 404");
 
+console.log("signup_ref — per-signup channel attribution (isolated store)");
+{
+  globalThis.__PP_STORE__ = memStore();
+  await call("create", {}, { owner_name: "X", partner_name: "Y", currency: "$", ref: "twitter" });
+  await call("create", {}, { owner_name: "X2", partner_name: "Y", currency: "$", ref: "https://spam.example/x" });
+  await call("create", {}, { owner_name: "X3", partner_name: "Y", currency: "$" });
+  const st = await call("stats", { key: process.env.PP_ADMIN_KEY });
+  eq(st.data.totals.signups_by_ref.twitter, 1, "twitter ref lands on the signup row and aggregates");
+  eq(st.data.totals.signups_by_ref.none, 2, "missing/unknown ref folds to none, not direct");
+  ok(!st.data.totals.signups_by_ref["https://spam.example/x"], "raw referrer string never stored as a bucket");
+  ok(Array.isArray(st.data.signups_by_day), "stats shape intact alongside the new field");
+  globalThis.__PP_STORE__ = STORE;
+}
+
 console.log(`\nAll ${pass} handler assertions passed ✅`);

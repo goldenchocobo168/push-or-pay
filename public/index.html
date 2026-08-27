@@ -194,10 +194,9 @@
   <script>
     (function(){ let h=""; for(let i=0;i<39;i++){ const r=Math.random(); h+=`<i class="${r>.9?'miss':r>.14?'on':''}"></i>`; } var el=document.getElementById('dvHeat'); if(el) el.innerHTML=h; })();
 
-    // Fire-and-forget visit ping (no PII, no cookies) — lets stats distinguish
-    // "no one visits" from "people visit but don't sign up". Only a coarse
-    // referrer *category* is sent, never the raw referrer URL/path/query.
-    try {
+    // Coarse referrer *category* only — never the raw referrer URL/path/query.
+    // Shared by the visit ping and the create call (signup channel attribution).
+    function refBucket(){
       let ref = "direct";
       if (document.referrer) {
         try {
@@ -210,6 +209,11 @@
           else if (h && h !== location.hostname) ref = "other";
         } catch(_){}
       }
+      return ref;
+    }
+    // Fire-and-forget visit ping (no PII, no cookies) — lets stats distinguish
+    // "no one visits" from "people visit but don't sign up".
+    try {
       let platform = "other";
       try {
         const ua = navigator.userAgent || "";
@@ -217,7 +221,7 @@
         const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
         if (isIOS && isSafari) platform = "ios_safari";
       } catch(_){}
-      fetch("/api?action=visit", { method: "POST", keepalive: true, headers: {"content-type":"application/json"}, body: JSON.stringify({ ref, platform }) });
+      fetch("/api?action=visit", { method: "POST", keepalive: true, headers: {"content-type":"application/json"}, body: JSON.stringify({ ref: refBucket(), platform }) });
     } catch(_){}
 
     let COPY = {}, heroHookIdx = 0, inviteVariantIdx = 0, sentId = "", sentToken = "";
@@ -267,7 +271,7 @@
         // API owner = the DOER, partner = the collector. In prank mode they swap.
         const owner_name = mode==="prank" ? nameB : nameA;
         const partner_name = mode==="prank" ? nameA : nameB;
-        const res=await fetch("/api?action=create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({owner_name,partner_name,daily_target:document.getElementById("target").value,penalty_amount:document.getElementById("lazytax").value,currency:document.getElementById("currency").value,created_via:mode,hook_variant:heroHookIdx,invite_variant:inviteVariantIdx})});
+        const res=await fetch("/api?action=create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({owner_name,partner_name,daily_target:document.getElementById("target").value,penalty_amount:document.getElementById("lazytax").value,currency:document.getElementById("currency").value,created_via:mode,hook_variant:heroHookIdx,invite_variant:inviteVariantIdx,ref:refBucket()})});
         const d=await res.json(); if(!res.ok) throw new Error(d.error||"Something went wrong");
         sentId = d.id;
         let sendText;

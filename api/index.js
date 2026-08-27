@@ -108,6 +108,10 @@ async function handler(req) {
       let invite_variant = Math.round(Number(b.invite_variant));
       if (!Number.isFinite(invite_variant) || invite_variant < 0) invite_variant = 0;
       invite_variant = Math.min(9, invite_variant);
+      // Channel attribution on the signup row itself. Unknown/missing folds to
+      // "none", never silently "direct" — API-driven rows must not poison the
+      // direct-conversion read.
+      const signup_ref = REF_CATEGORIES.has(b.ref) ? b.ref : "none";
 
       const c = {
         id: newId(),
@@ -119,6 +123,7 @@ async function handler(req) {
         is_test,
         hook_variant,
         invite_variant,
+        signup_ref,
         owner_token: randomUUID(),
         partner_token: randomUUID(),
         start_date: todaySGT(),
@@ -172,7 +177,7 @@ async function handler(req) {
       const today = todaySGT();
       let signups = 0, partners = 0, totalSessions = 0, shares = 0, activated = 0, retained2 = 0, retained7 = 0, activeLast7 = 0, pranks = 0;
       let activePairs = 0, visitsTotal = 0, pushEnabled = 0;
-      const byDay = {}, recent = [], byVia = {}, byHook = {}, byInvite = {}, ctaTotals = {}, inviteClickTotals = {}, visitsByDay = {}, visitsByRef = {}, visitsByPlatform = {};
+      const byDay = {}, recent = [], byVia = {}, byHook = {}, byInvite = {}, ctaTotals = {}, inviteClickTotals = {}, visitsByDay = {}, visitsByRef = {}, visitsByPlatform = {}, signupsByRef = {};
       for (const b of blobs) {
         const key = String(b.key || "");
         if (key.startsWith("visits:")) {
@@ -188,6 +193,7 @@ async function handler(req) {
         const c = await store.get(key, { type: "json" });
         if (!c || !c.id) continue;
         if (c.is_test) continue; // exclude tagged E2E/verification rows from all North Star totals
+        if (c.signup_ref) signupsByRef[c.signup_ref] = (signupsByRef[c.signup_ref] || 0) + 1; // pre-attribution rows just don't appear
         signups++;
         if (c.push_subscription) pushEnabled++;
         if (c.created_via === "prank") pranks++;
@@ -244,6 +250,7 @@ async function handler(req) {
           visits_total: visitsTotal,
           visits_by_ref: visitsByRef,
           visits_by_platform: visitsByPlatform,
+          signups_by_ref: signupsByRef,
         },
         signups_by_day: series, visits_by_day: visitsSeries, recent: recent.slice(0, 60),
       });
